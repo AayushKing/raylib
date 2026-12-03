@@ -1,4 +1,3 @@
-
 name: Build raylib - Android
 
 on:
@@ -43,9 +42,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Release Version
-        if: github.event_name == 'release' && github.event.action == 'published'
+        if: github.event_name == 'release'
+        shell: bash
         run: |
-          echo "RELEASE_NAME=raylib-${{ github.event.release.tag_name }}_android_api29_${{ matrix.ARCH }}" >> "$GITHUB_ENV"
+          echo "RELEASE_NAME=raylib-${GITHUB_REF_NAME}_android_api29_${{ matrix.ARCH }}" >> "$GITHUB_ENV"
 
       - name: Install Build Tools
         run: |
@@ -72,16 +72,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "$ANDROID_NDK_HOME" ]; then
-            echo "ERROR: Android NDK path is empty!"
-            exit 1
-          fi
+          test -n "$ANDROID_NDK_HOME"
 
           echo "Using Android NDK: $ANDROID_NDK_HOME"
 
           cd src
 
-          # Build static library (.a)
           make \
             PLATFORM=PLATFORM_ANDROID \
             ANDROID_ARCH=${{ matrix.ARCH }} \
@@ -90,7 +86,6 @@ jobs:
             RAYLIB_LIBTYPE=STATIC \
             RAYLIB_RELEASE_PATH="../build/${RELEASE_NAME}/lib"
 
-          # Rebuild objects and generate shared library (.so)
           make \
             PLATFORM=PLATFORM_ANDROID \
             ANDROID_ARCH=${{ matrix.ARCH }} \
@@ -113,7 +108,12 @@ jobs:
           test -s "$LIB_DIR/libraylib.a"
 
           echo "Checking shared library..."
-          test -e "$LIB_DIR/libraylib.so"
+          SO_FILE=$(find "$LIB_DIR" -maxdepth 1 -type f -name 'libraylib*.so' | head -n 1)
+
+          test -n "$SO_FILE"
+          test -s "$SO_FILE"
+
+          ln -sf "$(basename "$SO_FILE")" "$LIB_DIR/libraylib.so"
 
           echo "Generated libraries:"
           ls -lah "$LIB_DIR"
@@ -140,11 +140,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.RELEASE_NAME }}
-          path: build/${{ env.RELEASE_NAME }}/
+          path: build/${{ env.RELEASE_NAME }}.tar.gz
           if-no-files-found: error
 
       - name: Upload Artifact to Release
-        if: github.event_name == 'release' && github.event.action == 'published'
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
           files: build/${{ env.RELEASE_NAME }}.tar.gz
